@@ -1,13 +1,22 @@
-from flask import Blueprint, request
-from flask_jwt_extended import jwt_required
+from datetime import datetime
 
-from extensions import db
+from flask import Blueprint, request
+from sqlalchemy import and_, or_
+
+from errors import error
+from extensions import db, limiter
 from helpers import (
-    apply_profile, current_user, error, find_friendship, form_data, friend_ids, save_photo,
+    apply_profile,
+    find_friendship,
+    form_data,
+    friend_ids,
     validate_profile,
 )
 from models import Swipe, User, UserGenre
 from options import COVER_BAND_SUGGESTIONS, GENRES, INSTRUMENTS, SEARCH_RANGES
+from pagination import decode_cursor, encode_cursor, page_limit
+from security import current_user, login_required
+from storage import get_storage, save_photo
 
 bp = Blueprint("users", __name__, url_prefix="/api")
 
@@ -22,7 +31,7 @@ def options():
 
 
 @bp.get("/discover")
-@jwt_required()
+@login_required
 def discover():
     me = current_user()
     query = User.query.filter(User.id != me.id, User.country == me.country)
@@ -41,12 +50,28 @@ def discover():
     if genres:
         query = query.join(UserGenre).filter(UserGenre.name.in_(genres)).distinct()
 
-    users = query.order_by(User.created_at.desc()).limit(30).all()
-    return {"users": [user.to_card() for user in users]}
+    cursor = decode_cursor(request.args.get("cursor"), 2)
+    if cursor:
+        created_at, user_id = datetime.fromisoformat(cursor[0]), int(cursor[1])
+        query = query.filter(
+            or_(
+                User.created_at < created_at, and_(User.created_at == created_at, User.id < user_id)
+            )
+        )
+    limit = page_limit(30, 50)
+    users = query.order_by(User.created_at.desc(), User.id.desc()).limit(limit + 1).all()
+    has_more = len(users) > limit
+    users = users[:limit]
+    next_cursor = (
+        encode_cursor(users[-1].created_at.isoformat(), users[-1].id)
+        if has_more and users
+        else None
+    )
+    return {"items": [user.to_card() for user in users], "next_cursor": next_cursor}
 
 
 @bp.get("/users/<int:user_id>")
-@jwt_required()
+@login_required
 def get_user(user_id):
     me = current_user()
     user = db.session.get(User, user_id)
@@ -67,23 +92,35 @@ def get_user(user_id):
 
 
 @bp.put("/users/me")
-@jwt_required()
+@login_required
+@limiter.limit("20 per hour")
 def update_me():
     user = current_user()
+    old_photo = user.photo
+    new_photo = None
     try:
         profile = validate_profile(form_data())
         if "photo" in request.files:
-            user.photo = save_photo(request.files["photo"])
+            new_photo = save_photo(request.files["photo"])
+            user.photo = new_photo
     except ValueError as e:
         return error(str(e))
 
-    apply_profile(user, profile)
-    db.session.commit()
+    try:
+        apply_profile(user, profile)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        if new_photo:
+            get_storage().delete(new_photo)
+        raise
+    if new_photo and old_photo:
+        get_storage().delete(old_photo)
     return user.to_private()
 
 
 @bp.patch("/users/me/range")
-@jwt_required()
+@login_required
 def update_range():
     user = current_user()
     search_range = (request.get_json(silent=True) or {}).get("search_range")

@@ -1,9 +1,9 @@
-import { Link, NavLink } from 'react-router-dom'
-import { useAuth } from '../AuthContext'
-import Avatar from './Avatar'
+import { Link, NavLink } from "react-router-dom";
+import { useAuth } from "../AuthContext";
+import Avatar from "./Avatar";
 
 export default function Navbar() {
-  const { user, logout, unread } = useAuth()
+  const { user, logout, unread } = useAuth();
 
   return (
     <header className="navbar">
@@ -27,5 +27,5 @@ export default function Navbar() {
         </button>
       </nav>
     </header>
-  )
+  );
 }

@@ -1,59 +1,66 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import api, { errorMessage } from '../api'
-import { useAuth } from '../AuthContext'
-import Avatar from '../components/Avatar'
-import ChatWindow from '../components/ChatWindow'
-import InviteFriends from '../components/InviteFriends'
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import api, { errorMessage } from "../api";
+import { useAuth } from "../AuthContext";
+import Avatar from "../components/Avatar";
+import ChatWindow from "../components/ChatWindow";
+import InviteFriends from "../components/InviteFriends";
 
 export default function BandDetail() {
-  const { id } = useParams()
-  const { user, socket } = useAuth()
-  const navigate = useNavigate()
-  const [band, setBand] = useState(null)
-  const [error, setError] = useState('')
+  const { id } = useParams();
+  const { user, socket } = useAuth();
+  const navigate = useNavigate();
+  const [band, setBand] = useState(null);
+  const [error, setError] = useState("");
 
   const load = useCallback(() => {
-    api.get(`/bands/${id}`)
+    api
+      .get(`/bands/${id}`)
       .then((res) => setBand(res.data))
-      .catch(() => navigate('/bands'))
-  }, [id, navigate])
+      .catch(() => navigate("/bands"));
+  }, [id, navigate]);
 
-  useEffect(load, [load])
+  useEffect(load, [load]);
 
   useEffect(() => {
-    if (!socket) return
-    const handler = (n) => n.band?.id === Number(id) && load()
-    socket.on('notification', handler)
-    return () => socket.off('notification', handler)
-  }, [socket, id, load])
+    if (!socket) return;
+    socket.emit("join_band", { band_id: Number(id) });
+  }, [socket, id]);
 
-  if (!band) return <p className="muted">Loading...</p>
+  useEffect(() => {
+    if (!socket) return;
+    const handler = (n) => n.band?.id === Number(id) && load();
+    socket.on("notification", handler);
+    return () => socket.off("notification", handler);
+  }, [socket, id, load]);
 
-  const isOwner = band.owner_id === user.id
-  const taken = [...band.members, ...band.pending_invites].map((m) => m.id)
+  if (!band) return <p className="muted">Loading...</p>;
+
+  const isOwner = band.owner_id === user.id;
+  const taken = [...band.members, ...band.pending_invites].map((m) => m.id);
 
   async function removeMember(member) {
-    if (!window.confirm(`Remove ${member.name} from ${band.name}?`)) return
+    if (!window.confirm(`Remove ${member.name} from ${band.name}?`)) return;
     try {
-      await api.delete(`/bands/${id}/members/${member.id}`)
-      setError('')
-      load()
+      await api.delete(`/bands/${id}/members/${member.id}`);
+      setError("");
+      load();
     } catch (err) {
-      setError(errorMessage(err))
+      setError(errorMessage(err));
     }
   }
 
   async function leave() {
-    if (!window.confirm(`Leave ${band.name}?`)) return
-    await api.post(`/bands/${id}/leave`)
-    navigate('/bands')
+    if (!window.confirm(`Leave ${band.name}?`)) return;
+    await api.post(`/bands/${id}/leave`);
+    navigate("/bands");
   }
 
   async function deleteBand() {
-    if (!window.confirm(`Delete ${band.name} and its whole chat history?`)) return
-    await api.delete(`/bands/${id}`)
-    navigate('/bands')
+    if (!window.confirm(`Delete ${band.name} and its whole chat history?`))
+      return;
+    await api.delete(`/bands/${id}`);
+    navigate("/bands");
   }
 
   return (
@@ -67,7 +74,7 @@ export default function BandDetail() {
             <span className="band-icon">🎵</span>
             <div>
               <strong>{band.name}</strong>
-              <small>{band.members.map((m) => m.name).join(', ')}</small>
+              <small>{band.members.map((m) => m.name).join(", ")}</small>
             </div>
           </div>
         </div>
@@ -90,9 +97,14 @@ export default function BandDetail() {
               <Link to={`/users/${member.id}`}>
                 <Avatar user={member} size={32} /> {member.name}
               </Link>
-              {member.id === band.owner_id && <span className="tag">owner</span>}
+              {member.id === band.owner_id && (
+                <span className="tag">owner</span>
+              )}
               {isOwner && member.id !== user.id && (
-                <button className="link-button danger small" onClick={() => removeMember(member)}>
+                <button
+                  className="link-button danger small"
+                  onClick={() => removeMember(member)}
+                >
                   remove
                 </button>
               )}
@@ -129,5 +141,5 @@ export default function BandDetail() {
         </div>
       </aside>
     </div>
-  )
+  );
 }

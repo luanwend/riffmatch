@@ -1,9 +1,12 @@
 from flask import Blueprint, request
-from flask_jwt_extended import jwt_required
 
-from extensions import db, socketio
-from helpers import current_user_id, error, find_friendship, notify
+from errors import error
+from events import dispatch_after_commit, queue_event
+from extensions import db, limiter
+from helpers import find_friendship, notify
 from models import Band, BandInvite, BandMember, BandMessage
+from pagination import decode_cursor, encode_cursor, page_limit
+from security import current_user_id, login_required
 
 bp = Blueprint("bands", __name__, url_prefix="/api/bands")
 
@@ -20,7 +23,7 @@ def member_band(band_id, user_id):
 
 
 @bp.get("")
-@jwt_required()
+@login_required
 def my_bands():
     bands = (
         Band.query.join(BandMember)
@@ -32,7 +35,7 @@ def my_bands():
 
 
 @bp.post("")
-@jwt_required()
+@login_required
 def create_band():
     me_id = current_user_id()
     data = request.get_json(silent=True) or {}
@@ -51,7 +54,7 @@ def create_band():
 
 
 @bp.get("/<int:band_id>")
-@jwt_required()
+@login_required
 def band_detail(band_id):
     band = member_band(band_id, current_user_id())
     if not band:
@@ -60,7 +63,8 @@ def band_detail(band_id):
 
 
 @bp.post("/<int:band_id>/invite")
-@jwt_required()
+@login_required
+@limiter.limit("30 per hour")
 def invite(band_id):
     me_id = current_user_id()
     band = member_band(band_id, me_id)
@@ -72,12 +76,20 @@ def invite(band_id):
         return error("You can only invite your friends.")
     if find_member(band, user_id):
         return error("This musician is already in the band.")
-    if BandInvite.query.filter_by(band_id=band_id, invitee_id=user_id, status="pending").first():
+    existing = BandInvite.query.filter_by(band_id=band_id, invitee_id=user_id).first()
+    if existing and existing.status == "pending":
         return error("This musician already has a pending invite.")
 
-    db.session.add(BandInvite(band_id=band_id, inviter_id=me_id, invitee_id=user_id))
+    if existing:
+        existing.inviter_id = me_id
+        existing.status = "pending"
+        invite = existing
+    else:
+        invite = BandInvite(band_id=band_id, inviter_id=me_id, invitee_id=user_id)
+        db.session.add(invite)
+    event = notify(user_id, "band_invite", me_id, band_id)
     db.session.commit()
-    notify(user_id, "band_invite", me_id, band_id)
+    dispatch_after_commit([event])
     return {"ok": True}, 201
 
 
@@ -91,29 +103,30 @@ def answer_invite(invite_id, accept):
     band = db.session.get(Band, invite.band_id)
     if accept and not find_member(band, me_id):
         band.members.append(BandMember(user_id=me_id))
-    db.session.commit()
-
+    events = []
     if accept:
         for member in band.members:
             if member.user_id != me_id:
-                notify(member.user_id, "band_join", me_id, band.id)
+                events.append(notify(member.user_id, "band_join", me_id, band.id))
+    db.session.commit()
+    dispatch_after_commit(events)
     return {"ok": True, "band_id": band.id}
 
 
 @bp.post("/invites/<int:invite_id>/accept")
-@jwt_required()
+@login_required
 def accept_invite(invite_id):
     return answer_invite(invite_id, True)
 
 
 @bp.post("/invites/<int:invite_id>/decline")
-@jwt_required()
+@login_required
 def decline_invite(invite_id):
     return answer_invite(invite_id, False)
 
 
 @bp.post("/<int:band_id>/leave")
-@jwt_required()
+@login_required
 def leave_band(band_id):
     me_id = current_user_id()
     band = member_band(band_id, me_id)
@@ -132,7 +145,7 @@ def leave_band(band_id):
 
 
 @bp.delete("/<int:band_id>")
-@jwt_required()
+@login_required
 def delete_band(band_id):
     me_id = current_user_id()
     band = member_band(band_id, me_id)
@@ -147,7 +160,7 @@ def delete_band(band_id):
 
 
 @bp.delete("/<int:band_id>/members/<int:user_id>")
-@jwt_required()
+@login_required
 def remove_member(band_id, user_id):
     me_id = current_user_id()
     band = member_band(band_id, me_id)
@@ -165,21 +178,28 @@ def remove_member(band_id, user_id):
 
 
 @bp.get("/<int:band_id>/messages")
-@jwt_required()
+@login_required
 def get_messages(band_id):
     if not member_band(band_id, current_user_id()):
         return error("Band not found.", 404)
 
-    messages = (
-        BandMessage.query.filter_by(band_id=band_id)
-        .order_by(BandMessage.created_at, BandMessage.id)
-        .all()
-    )
-    return {"messages": [message.to_dict() for message in messages]}
+    query = BandMessage.query.filter_by(band_id=band_id)
+    cursor = decode_cursor(request.args.get("cursor"), 1)
+    if cursor:
+        query = query.filter(BandMessage.id < int(cursor[0]))
+    limit = page_limit(50, 100)
+    messages = query.order_by(BandMessage.id.desc()).limit(limit + 1).all()
+    has_more = len(messages) > limit
+    messages = list(reversed(messages[:limit]))
+    return {
+        "items": [message.to_dict() for message in messages],
+        "next_cursor": encode_cursor(messages[0].id) if has_more and messages else None,
+    }
 
 
 @bp.post("/<int:band_id>/messages")
-@jwt_required()
+@login_required
+@limiter.limit("60 per minute")
 def send_message(band_id):
     me_id = current_user_id()
     band = member_band(band_id, me_id)
@@ -192,9 +212,9 @@ def send_message(band_id):
 
     message = BandMessage(band_id=band_id, sender_id=me_id, content=content)
     db.session.add(message)
-    db.session.commit()
-
+    db.session.flush()
     payload = message.to_dict()
-    for member in band.members:
-        socketio.emit("band_message", payload, to=f"user_{member.user_id}")
+    event = queue_event("band_message", f"band:{band_id}", payload)
+    db.session.commit()
+    dispatch_after_commit([event])
     return payload, 201

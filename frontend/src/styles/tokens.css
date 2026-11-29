@@ -1,0 +1,14 @@
+:root {
+  --bg: #0f0f14;
+  --surface: #1a1a22;
+  --surface-2: #242430;
+  --border: #30303d;
+  --text: #f1f1f5;
+  --muted: #9a9aab;
+  --accent: #fd267a;
+  --accent-2: #ff6036;
+  --gradient: linear-gradient(135deg, var(--accent), var(--accent-2));
+  --green: #2ecc71;
+  --red: #ff4d6d;
+  --radius: 14px;
+}

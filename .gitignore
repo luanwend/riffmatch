@@ -3,6 +3,11 @@ dist/
 venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.pytest_tmp/
+pytest-cache-files-*/
+.coverage
+htmlcov/
 .env
 backend/uploads/*
 !backend/uploads/.gitkeep

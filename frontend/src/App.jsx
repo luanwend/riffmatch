@@ -1,15 +1,15 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
-import { useAuth } from './AuthContext'
-import Navbar from './components/Navbar'
-import BandDetail from './pages/BandDetail'
-import Bands from './pages/Bands'
-import Chats from './pages/Chats'
-import Discover from './pages/Discover'
-import EditProfile from './pages/EditProfile'
-import Login from './pages/Login'
-import Notifications from './pages/Notifications'
-import Register from './pages/Register'
-import UserProfile from './pages/UserProfile'
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { useAuth } from "./AuthContext";
+import Navbar from "./components/Navbar";
+import BandDetail from "./pages/BandDetail";
+import Bands from "./pages/Bands";
+import Chats from "./pages/Chats";
+import Discover from "./pages/Discover";
+import EditProfile from "./pages/EditProfile";
+import Login from "./pages/Login";
+import Notifications from "./pages/Notifications";
+import Register from "./pages/Register";
+import UserProfile from "./pages/UserProfile";
 
 function Layout() {
   return (
@@ -19,18 +19,21 @@ function Layout() {
         <Outlet />
       </main>
     </>
-  )
+  );
 }
 
 export default function App() {
-  const { user, loading } = useAuth()
+  const { user, loading } = useAuth();
 
-  if (loading) return <div className="page-center">Loading...</div>
+  if (loading) return <div className="page-center">Loading...</div>;
 
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
-      <Route path="/register" element={user ? <Navigate to="/" /> : <Register />} />
+      <Route
+        path="/register"
+        element={user ? <Navigate to="/" /> : <Register />}
+      />
       <Route element={user ? <Layout /> : <Navigate to="/login" />}>
         <Route path="/" element={<Discover />} />
         <Route path="/users/:id" element={<UserProfile />} />
@@ -43,5 +46,5 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
-  )
+  );
 }

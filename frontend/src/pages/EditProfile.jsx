@@ -1,18 +1,18 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import api, { toFormData } from '../api'
-import { useAuth } from '../AuthContext'
-import ProfileForm from '../components/ProfileForm'
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import api, { toFormData } from "../api";
+import { useAuth } from "../AuthContext";
+import ProfileForm from "../components/ProfileForm";
 
 export default function EditProfile() {
-  const { user, setUser } = useAuth()
-  const [saved, setSaved] = useState(false)
+  const { user, setUser } = useAuth();
+  const [saved, setSaved] = useState(false);
 
   async function handleSubmit(data, photo) {
-    const res = await api.put('/users/me', toFormData(data, photo))
-    setUser(res.data)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 3000)
+    const res = await api.put("/users/me", toFormData(data, photo));
+    setUser(res.data);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 3000);
   }
 
   return (
@@ -23,8 +23,12 @@ export default function EditProfile() {
           View public profile
         </Link>
       </div>
-      <ProfileForm user={user} submitLabel="Save changes" onSubmit={handleSubmit} />
+      <ProfileForm
+        user={user}
+        submitLabel="Save changes"
+        onSubmit={handleSubmit}
+      />
       {saved && <p className="success">Profile saved!</p>}
     </div>
-  )
+  );
 }

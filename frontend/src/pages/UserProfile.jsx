@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import api, { errorMessage, photoUrl } from '../api'
-import { BAND_TYPE_LABELS } from '../utils'
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import api, { errorMessage, photoUrl } from "../api";
+import { BAND_TYPE_LABELS } from "../utils";
 
 function TagSection({ title, items }) {
-  if (!items.length) return null
+  if (!items.length) return null;
   return (
     <div className="profile-section">
       <h4>{title}</h4>
@@ -16,48 +16,49 @@ function TagSection({ title, items }) {
         ))}
       </div>
     </div>
-  )
+  );
 }
 
 export default function UserProfile() {
-  const { id } = useParams()
-  const navigate = useNavigate()
-  const [profile, setProfile] = useState(null)
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   const load = useCallback(() => {
-    api.get(`/users/${id}`)
+    api
+      .get(`/users/${id}`)
       .then((res) => setProfile(res.data))
-      .catch((err) => setError(errorMessage(err)))
-  }, [id])
+      .catch((err) => setError(errorMessage(err)));
+  }, [id]);
 
-  useEffect(load, [load])
+  useEffect(load, [load]);
 
   async function swipe(action) {
     try {
-      const res = await api.post('/swipes', { target_id: profile.id, action })
-      if (action === 'pass') return navigate('/')
+      const res = await api.post("/swipes", { target_id: profile.id, action });
+      if (action === "pass") return navigate("/");
       setMessage(
         res.data.matched
           ? `It's a match! You and ${profile.name} are now friends.`
-          : 'Like sent! You will be notified if they accept.'
-      )
-      load()
+          : "Like sent! You will be notified if they accept.",
+      );
+      load();
     } catch (err) {
-      setError(errorMessage(err))
+      setError(errorMessage(err));
     }
   }
 
   async function unfriend() {
-    if (!window.confirm(`Remove ${profile.name} from your friends?`)) return
-    await api.delete(`/friends/${profile.id}`)
-    setMessage('')
-    load()
+    if (!window.confirm(`Remove ${profile.name} from your friends?`)) return;
+    await api.delete(`/friends/${profile.id}`);
+    setMessage("");
+    load();
   }
 
-  if (error) return <p className="error">{error}</p>
-  if (!profile) return <p className="muted">Loading...</p>
+  if (error) return <p className="error">{error}</p>;
+  if (!profile) return <p className="muted">Loading...</p>;
 
   return (
     <div className="profile-page">
@@ -80,9 +81,13 @@ export default function UserProfile() {
             📍 {profile.city}, {profile.state} · {profile.country}
           </p>
           {profile.liked_me && !profile.is_friend && (
-            <p className="highlight">💌 {profile.name} liked you! Like back to match.</p>
+            <p className="highlight">
+              💌 {profile.name} liked you! Like back to match.
+            </p>
           )}
-          {profile.description && <p className="description">{profile.description}</p>}
+          {profile.description && (
+            <p className="description">{profile.description}</p>
+          )}
           <TagSection title="Instruments" items={profile.instruments} />
           <TagSection title="Genres" items={profile.genres} />
           <TagSection title="Favorite artists" items={profile.artists} />
@@ -107,14 +112,16 @@ export default function UserProfile() {
                   Unfriend
                 </button>
               </>
-            ) : profile.my_swipe === 'like' ? (
-              <p className="muted">Like sent. Waiting for {profile.name} to answer.</p>
+            ) : profile.my_swipe === "like" ? (
+              <p className="muted">
+                Like sent. Waiting for {profile.name} to answer.
+              </p>
             ) : (
               <>
-                <button className="btn" onClick={() => swipe('pass')}>
+                <button className="btn" onClick={() => swipe("pass")}>
                   ✕ Pass
                 </button>
-                <button className="btn primary" onClick={() => swipe('like')}>
+                <button className="btn primary" onClick={() => swipe("like")}>
                   ♥ Like
                 </button>
               </>
@@ -123,5 +130,5 @@ export default function UserProfile() {
         </div>
       </div>
     </div>
-  )
+  );
 }

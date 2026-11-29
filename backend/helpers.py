@@ -1,32 +1,22 @@
 import json
-import os
-import uuid
 from datetime import date
 
-from flask import current_app, request
-from flask_jwt_extended import get_jwt_identity
+from flask import request
 from sqlalchemy import or_
 
-from extensions import db, socketio
+from events import queue_event
+from extensions import db
 from models import (
-    Friendship, Notification, Swipe, User, UserArtist, UserCoverBand, UserGenre,
-    UserInstrument, calculate_age,
+    Friendship,
+    Notification,
+    Swipe,
+    UserArtist,
+    UserCoverBand,
+    UserGenre,
+    UserInstrument,
+    calculate_age,
 )
 from options import BAND_TYPES, GENRE_LIST, SEARCH_RANGES
-
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
-
-
-def error(message, status=400):
-    return {"error": message}, status
-
-
-def current_user_id():
-    return int(get_jwt_identity())
-
-
-def current_user():
-    return db.session.get(User, current_user_id())
 
 
 def form_data():
@@ -34,15 +24,6 @@ def form_data():
         return json.loads(request.form.get("data") or "{}")
     except json.JSONDecodeError:
         raise ValueError("Invalid form data.")
-
-
-def save_photo(file):
-    extension = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
-    if extension not in ALLOWED_EXTENSIONS:
-        raise ValueError("The photo must be a PNG, JPG or WEBP image.")
-    filename = f"{uuid.uuid4().hex}.{extension}"
-    file.save(os.path.join(current_app.config["UPLOAD_FOLDER"], filename))
-    return filename
 
 
 def clean_list(values):
@@ -103,7 +84,16 @@ def validate_profile(data):
 
 
 def apply_profile(user, profile):
-    for field in ("name", "description", "country", "state", "city", "band_type", "search_range", "birth_date"):
+    for field in (
+        "name",
+        "description",
+        "country",
+        "state",
+        "city",
+        "band_type",
+        "search_range",
+        "birth_date",
+    ):
         setattr(user, field, profile[field])
     user.instruments = [UserInstrument(name=name) for name in profile["instruments"]]
     user.genres = [UserGenre(name=name) for name in profile["genres"]]
@@ -142,5 +132,5 @@ def set_swipe(swiper_id, target_id, action, status=None):
 def notify(user_id, type, actor_id, band_id=None):
     notification = Notification(user_id=user_id, type=type, actor_id=actor_id, band_id=band_id)
     db.session.add(notification)
-    db.session.commit()
-    socketio.emit("notification", notification.to_dict(), to=f"user_{user_id}")
+    db.session.flush()
+    return queue_event("notification", f"user:{user_id}", notification.to_dict())

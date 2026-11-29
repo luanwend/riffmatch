@@ -1,57 +1,60 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import api, { errorMessage } from '../api'
-import { useAuth } from '../AuthContext'
-import InviteFriends from '../components/InviteFriends'
-import KebabMenu from '../components/KebabMenu'
-import Modal from '../components/Modal'
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import api, { errorMessage } from "../api";
+import { useAuth } from "../AuthContext";
+import InviteFriends from "../components/InviteFriends";
+import KebabMenu from "../components/KebabMenu";
+import Modal from "../components/Modal";
 
 export default function Bands() {
-  const { user } = useAuth()
-  const navigate = useNavigate()
-  const [bands, setBands] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [addingTo, setAddingTo] = useState(null)
-  const [listError, setListError] = useState('')
-  const [form, setForm] = useState({ name: '', description: '' })
-  const [error, setError] = useState('')
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [bands, setBands] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [addingTo, setAddingTo] = useState(null);
+  const [listError, setListError] = useState("");
+  const [form, setForm] = useState({ name: "", description: "" });
+  const [error, setError] = useState("");
 
   function loadBands() {
-    api.get('/bands')
+    api
+      .get("/bands")
       .then((res) => setBands(res.data.bands))
-      .finally(() => setLoading(false))
+      .finally(() => setLoading(false));
   }
 
-  useEffect(loadBands, [])
+  useEffect(loadBands, []);
 
   async function runAction(question, request) {
-    if (!window.confirm(question)) return
+    if (!window.confirm(question)) return;
     try {
-      await request()
-      setListError('')
-      loadBands()
+      await request();
+      setListError("");
+      loadBands();
     } catch (err) {
-      setListError(errorMessage(err))
+      setListError(errorMessage(err));
     }
   }
 
   async function createBand(e) {
-    e.preventDefault()
+    e.preventDefault();
     try {
-      const res = await api.post('/bands', form)
-      navigate(`/bands/${res.data.id}`)
+      const res = await api.post("/bands", form);
+      navigate(`/bands/${res.data.id}`);
     } catch (err) {
-      setError(errorMessage(err))
+      setError(errorMessage(err));
     }
   }
 
-  const addingBand = bands.find((band) => band.id === addingTo)
+  const addingBand = bands.find((band) => band.id === addingTo);
 
   return (
     <div className="bands-page">
       <div className="panel">
         <h2>Your bands</h2>
-        {!loading && bands.length === 0 && <p className="muted">You are not in any band yet.</p>}
+        {!loading && bands.length === 0 && (
+          <p className="muted">You are not in any band yet.</p>
+        )}
         {listError && <p className="error">{listError}</p>}
         <ul className="band-list">
           {bands.map((band) => (
@@ -61,25 +64,30 @@ export default function Bands() {
                 <div>
                   <strong>{band.name}</strong>
                   <small>
-                    {band.member_count} member{band.member_count === 1 ? '' : 's'}
+                    {band.member_count} member
+                    {band.member_count === 1 ? "" : "s"}
                     {band.description && ` · ${band.description}`}
                   </small>
                 </div>
               </Link>
               <KebabMenu
                 items={[
-                  { label: 'Add member', onClick: () => setAddingTo(band.id) },
+                  { label: "Add member", onClick: () => setAddingTo(band.id) },
                   {
-                    label: 'Leave band',
-                    onClick: () => runAction(`Leave ${band.name}?`, () => api.post(`/bands/${band.id}/leave`)),
+                    label: "Leave band",
+                    onClick: () =>
+                      runAction(`Leave ${band.name}?`, () =>
+                        api.post(`/bands/${band.id}/leave`),
+                      ),
                   },
                   {
-                    label: 'Delete band',
+                    label: "Delete band",
                     danger: true,
                     hidden: band.owner_id !== user.id,
                     onClick: () =>
-                      runAction(`Delete ${band.name} and its whole chat history?`, () =>
-                        api.delete(`/bands/${band.id}`)
+                      runAction(
+                        `Delete ${band.name} and its whole chat history?`,
+                        () => api.delete(`/bands/${band.id}`),
                       ),
                   },
                 ]}
@@ -92,11 +100,16 @@ export default function Bands() {
       <form className="panel" onSubmit={createBand}>
         <h2>Create a band</h2>
         <p className="muted">
-          A band is a group chat. Invite your friends, and every member can invite their own friends too.
+          A band is a group chat. Invite your friends, and every member can
+          invite their own friends too.
         </p>
         <label className="field">
           <span>Band name</span>
-          <input maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input
+            maxLength={80}
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
         </label>
         <label className="field">
           <span>Description</span>
@@ -113,7 +126,10 @@ export default function Bands() {
       </form>
 
       {addingBand && (
-        <Modal title={`Add member to ${addingBand.name}`} onClose={() => setAddingTo(null)}>
+        <Modal
+          title={`Add member to ${addingBand.name}`}
+          onClose={() => setAddingTo(null)}
+        >
           <InviteFriends
             bandId={addingBand.id}
             excludeIds={[...addingBand.member_ids, ...addingBand.invited_ids]}
@@ -122,5 +138,5 @@ export default function Bands() {
         </Modal>
       )}
     </div>
-  )
+  );
 }

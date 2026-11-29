@@ -1,20 +1,20 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import api, { errorMessage } from '../api'
-import { useAuth } from '../AuthContext'
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import api, { errorMessage } from "../api";
+import { useAuth } from "../AuthContext";
 
 export default function Login() {
-  const { login } = useAuth()
-  const [form, setForm] = useState({ email: '', password: '' })
-  const [error, setError] = useState('')
+  const { login } = useAuth();
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [error, setError] = useState("");
 
   async function handleSubmit(e) {
-    e.preventDefault()
+    e.preventDefault();
     try {
-      const res = await api.post('/auth/login', form)
-      login(res.data.token, res.data.user)
+      const res = await api.post("/auth/login", form);
+      login(res.data.user);
     } catch (err) {
-      setError(errorMessage(err))
+      setError(errorMessage(err));
     }
   }
 
@@ -26,12 +26,18 @@ export default function Login() {
         <form onSubmit={handleSubmit}>
           <label className="field">
             <span>Email</span>
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <input
+              type="email"
+              autoComplete="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
           </label>
           <label className="field">
             <span>Password</span>
             <input
               type="password"
+              autoComplete="current-password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
             />
@@ -44,5 +50,5 @@ export default function Login() {
         </p>
       </div>
     </div>
-  )
+  );
 }
