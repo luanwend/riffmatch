@@ -245,8 +245,9 @@ def downgrade():
     op.drop_index("ix_users_country_created", table_name="users")
     op.create_index("ix_direct_messages_pair", "direct_messages", ["sender_id", "receiver_id"])
     with op.batch_alter_table("direct_messages") as batch:
-        batch.drop_index("ix_direct_messages_conversation_id")
         batch.drop_constraint("fk_direct_messages_conversation", type_="foreignkey")
+    with op.batch_alter_table("direct_messages") as batch:
+        batch.drop_index("ix_direct_messages_conversation_id")
         batch.drop_column("conversation_id")
     op.drop_index("ix_direct_messages_sender_id", table_name="direct_messages")
     op.drop_index("ix_outbox_unpublished", table_name="outbox_events")

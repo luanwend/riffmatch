@@ -92,4 +92,13 @@ def test_migration_upgrades_legacy_data_and_rolls_back(tmp_path):
         assert "ix_notifications_user_id_migration_tmp" not in notification_indexes
 
         downgrade(directory="migrations", revision="20261128_01")
+        legacy_columns = {
+            column["name"] for column in inspect(db.engine).get_columns("direct_messages")
+        }
+        legacy_indexes = {
+            index["name"] for index in inspect(db.engine).get_indexes("direct_messages")
+        }
+        assert "conversation_id" not in legacy_columns
+        assert "ix_direct_messages_pair" in legacy_indexes
+        assert "ix_direct_messages_conversation_id" not in legacy_indexes
         upgrade(directory="migrations")
