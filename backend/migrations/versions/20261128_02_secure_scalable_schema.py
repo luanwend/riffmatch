@@ -5,8 +5,8 @@ Revises: 20261128_01
 Create Date: 2026-11-28
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "20261128_02"
 down_revision = "20261128_01"
@@ -14,10 +14,20 @@ branch_labels = None
 depends_on = None
 
 
+def _replace_index(table_name, index_name, old_columns, new_columns):
+    temporary_name = f"{index_name}_migration_tmp"
+    op.create_index(temporary_name, table_name, old_columns)
+    op.drop_index(index_name, table_name=table_name)
+    op.create_index(index_name, table_name, new_columns)
+    op.drop_index(temporary_name, table_name=table_name)
+
+
 def _deduplicate(bind, table_name, key_names):
     metadata = sa.MetaData()
     table = sa.Table(table_name, metadata, autoload_with=bind)
-    rows = bind.execute(sa.select(table.c.id, *(table.c[name] for name in key_names)).order_by(table.c.id)).mappings()
+    rows = bind.execute(
+        sa.select(table.c.id, *(table.c[name] for name in key_names)).order_by(table.c.id)
+    ).mappings()
     seen = set()
     duplicate_ids = []
     for row in rows:
@@ -33,9 +43,13 @@ def _deduplicate(bind, table_name, key_names):
 def _canonicalize_friendships(bind):
     metadata = sa.MetaData()
     table = sa.Table("friendships", metadata, autoload_with=bind)
-    rows = bind.execute(
-        sa.select(table.c.id, table.c.user_a_id, table.c.user_b_id).order_by(table.c.id)
-    ).mappings().all()
+    rows = (
+        bind.execute(
+            sa.select(table.c.id, table.c.user_a_id, table.c.user_b_id).order_by(table.c.id)
+        )
+        .mappings()
+        .all()
+    )
     keepers = {}
     delete_ids = []
     updates = []
@@ -61,8 +75,12 @@ def upgrade():
     op.create_table(
         "direct_conversations",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("user_a_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("user_b_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_a_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "user_b_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.UniqueConstraint("user_a_id", "user_b_id", name="uq_direct_conversation_pair"),
         sa.CheckConstraint("user_a_id < user_b_id", name="ck_direct_conversation_canonical"),
@@ -86,20 +104,30 @@ def upgrade():
     with op.batch_alter_table("direct_messages") as batch:
         batch.add_column(sa.Column("conversation_id", sa.Integer(), nullable=True))
         batch.create_foreign_key(
-            "fk_direct_messages_conversation", "direct_conversations", ["conversation_id"], ["id"], ondelete="CASCADE"
+            "fk_direct_messages_conversation",
+            "direct_conversations",
+            ["conversation_id"],
+            ["id"],
+            ondelete="CASCADE",
         )
 
     bind = op.get_bind()
-    pairs = bind.execute(
-        sa.text(
-            "SELECT DISTINCT CASE WHEN sender_id < receiver_id THEN sender_id ELSE receiver_id END AS user_a_id, "
-            "CASE WHEN sender_id < receiver_id THEN receiver_id ELSE sender_id END AS user_b_id FROM direct_messages"
+    pairs = (
+        bind.execute(
+            sa.text(
+                "SELECT DISTINCT CASE WHEN sender_id < receiver_id THEN sender_id ELSE receiver_id END AS user_a_id, "
+                "CASE WHEN sender_id < receiver_id THEN receiver_id ELSE sender_id END AS user_b_id FROM direct_messages"
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     conversations = sa.table(
         "direct_conversations",
-        sa.column("id", sa.Integer()), sa.column("user_a_id", sa.Integer()),
-        sa.column("user_b_id", sa.Integer()), sa.column("created_at", sa.DateTime()),
+        sa.column("id", sa.Integer()),
+        sa.column("user_a_id", sa.Integer()),
+        sa.column("user_b_id", sa.Integer()),
+        sa.column("created_at", sa.DateTime()),
     )
     for pair in pairs:
         bind.execute(
@@ -122,12 +150,12 @@ def upgrade():
 
     op.create_index("ix_users_country_created", "users", ["country", "created_at", "id"])
     op.create_index("ix_users_state_created", "users", ["country", "state", "created_at", "id"])
-    op.create_index("ix_users_city_created", "users", ["country", "state", "city", "created_at", "id"])
+    op.create_index(
+        "ix_users_city_created", "users", ["country", "state", "city", "created_at", "id"]
+    )
     op.create_index("ix_swipes_pending", "swipes", ["swiper_id", "target_id", "action", "status"])
-    op.drop_index("ix_band_messages_band_id", table_name="band_messages")
-    op.create_index("ix_band_messages_band_id", "band_messages", ["band_id", "id"])
-    op.drop_index("ix_notifications_user_id", table_name="notifications")
-    op.create_index("ix_notifications_user_id", "notifications", ["user_id", "id"])
+    _replace_index("band_messages", "ix_band_messages_band_id", ["band_id"], ["band_id", "id"])
+    _replace_index("notifications", "ix_notifications_user_id", ["user_id"], ["user_id", "id"])
     op.create_index("ix_notifications_unread", "notifications", ["user_id", "is_read"])
     op.create_index("ix_band_invites_invitee_status", "band_invites", ["invitee_id", "status"])
 
@@ -144,24 +172,38 @@ def upgrade():
     _canonicalize_friendships(bind)
     bind.execute(sa.text("DELETE FROM swipes WHERE swiper_id = target_id"))
     bind.execute(
-        sa.text("UPDATE band_invites SET status = 'declined' WHERE status NOT IN ('pending', 'accepted', 'declined')")
+        sa.text(
+            "UPDATE band_invites SET status = 'declined' WHERE status NOT IN ('pending', 'accepted', 'declined')"
+        )
     )
     bind.execute(
-        sa.text("UPDATE users SET search_range = 'city' WHERE search_range NOT IN ('city', 'state', 'country')")
+        sa.text(
+            "UPDATE users SET search_range = 'city' WHERE search_range NOT IN ('city', 'state', 'country')"
+        )
     )
     bind.execute(
-        sa.text("UPDATE users SET band_type = 'both' WHERE band_type NOT IN ('cover', 'original', 'both')")
+        sa.text(
+            "UPDATE users SET band_type = 'both' WHERE band_type NOT IN ('cover', 'original', 'both')"
+        )
     )
     bind.execute(sa.text("UPDATE swipes SET action = 'pass' WHERE action NOT IN ('like', 'pass')"))
     bind.execute(
-        sa.text("UPDATE swipes SET status = NULL WHERE status IS NOT NULL AND status NOT IN ('pending', 'accepted', 'declined')")
+        sa.text(
+            "UPDATE swipes SET status = NULL WHERE status IS NOT NULL AND status NOT IN ('pending', 'accepted', 'declined')"
+        )
     )
     with op.batch_alter_table("band_invites") as batch:
         batch.create_unique_constraint("uq_band_invite_target", ["band_id", "invitee_id"])
-        batch.create_check_constraint("ck_band_invite_status", "status IN ('pending', 'accepted', 'declined')")
+        batch.create_check_constraint(
+            "ck_band_invite_status", "status IN ('pending', 'accepted', 'declined')"
+        )
     with op.batch_alter_table("users") as batch:
-        batch.create_check_constraint("ck_users_search_range", "search_range IN ('city', 'state', 'country')")
-        batch.create_check_constraint("ck_users_band_type", "band_type IN ('cover', 'original', 'both')")
+        batch.create_check_constraint(
+            "ck_users_search_range", "search_range IN ('city', 'state', 'country')"
+        )
+        batch.create_check_constraint(
+            "ck_users_band_type", "band_type IN ('cover', 'original', 'both')"
+        )
     with op.batch_alter_table("swipes") as batch:
         batch.create_check_constraint("ck_swipe_not_self", "swiper_id <> target_id")
         batch.create_check_constraint("ck_swipe_action", "action IN ('like', 'pass')")
@@ -195,10 +237,8 @@ def downgrade():
         with op.batch_alter_table(table) as batch:
             batch.drop_constraint(name, type_="unique")
     op.drop_index("ix_notifications_unread", table_name="notifications")
-    op.drop_index("ix_notifications_user_id", table_name="notifications")
-    op.create_index("ix_notifications_user_id", "notifications", ["user_id"])
-    op.drop_index("ix_band_messages_band_id", table_name="band_messages")
-    op.create_index("ix_band_messages_band_id", "band_messages", ["band_id"])
+    _replace_index("notifications", "ix_notifications_user_id", ["user_id", "id"], ["user_id"])
+    _replace_index("band_messages", "ix_band_messages_band_id", ["band_id", "id"], ["band_id"])
     op.drop_index("ix_swipes_pending", table_name="swipes")
     op.drop_index("ix_users_city_created", table_name="users")
     op.drop_index("ix_users_state_created", table_name="users")
@@ -211,6 +251,4 @@ def downgrade():
     op.drop_index("ix_direct_messages_sender_id", table_name="direct_messages")
     op.drop_index("ix_outbox_unpublished", table_name="outbox_events")
     op.drop_table("outbox_events")
-    op.drop_index("ix_direct_conversations_user_b_id", table_name="direct_conversations")
-    op.drop_index("ix_direct_conversations_user_a_id", table_name="direct_conversations")
     op.drop_table("direct_conversations")

@@ -78,6 +78,18 @@ def test_migration_upgrades_legacy_data_and_rolls_back(tmp_path):
         }
         assert "ix_direct_messages_sender_id" in direct_message_indexes
         assert "ix_direct_messages_conversation_id" in direct_message_indexes
+        band_message_indexes = {
+            index["name"]: index["column_names"]
+            for index in inspect(db.engine).get_indexes("band_messages")
+        }
+        notification_indexes = {
+            index["name"]: index["column_names"]
+            for index in inspect(db.engine).get_indexes("notifications")
+        }
+        assert band_message_indexes["ix_band_messages_band_id"] == ["band_id", "id"]
+        assert notification_indexes["ix_notifications_user_id"] == ["user_id", "id"]
+        assert "ix_band_messages_band_id_migration_tmp" not in band_message_indexes
+        assert "ix_notifications_user_id_migration_tmp" not in notification_indexes
 
         downgrade(directory="migrations", revision="20261128_01")
         upgrade(directory="migrations")
