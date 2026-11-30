@@ -114,6 +114,7 @@ def upgrade():
             "AND user_b_id = CASE WHEN sender_id < receiver_id THEN receiver_id ELSE sender_id END)"
         )
     )
+    op.create_index("ix_direct_messages_sender_id", "direct_messages", ["sender_id"])
     with op.batch_alter_table("direct_messages") as batch:
         batch.alter_column("conversation_id", existing_type=sa.Integer(), nullable=False)
         batch.drop_index("ix_direct_messages_pair")
@@ -202,11 +203,12 @@ def downgrade():
     op.drop_index("ix_users_city_created", table_name="users")
     op.drop_index("ix_users_state_created", table_name="users")
     op.drop_index("ix_users_country_created", table_name="users")
+    op.create_index("ix_direct_messages_pair", "direct_messages", ["sender_id", "receiver_id"])
     with op.batch_alter_table("direct_messages") as batch:
         batch.drop_index("ix_direct_messages_conversation_id")
-        batch.create_index("ix_direct_messages_pair", ["sender_id", "receiver_id"])
         batch.drop_constraint("fk_direct_messages_conversation", type_="foreignkey")
         batch.drop_column("conversation_id")
+    op.drop_index("ix_direct_messages_sender_id", table_name="direct_messages")
     op.drop_index("ix_outbox_unpublished", table_name="outbox_events")
     op.drop_table("outbox_events")
     op.drop_index("ix_direct_conversations_user_b_id", table_name="direct_conversations")

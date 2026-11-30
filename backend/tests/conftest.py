@@ -9,6 +9,8 @@ from extensions import db
 from models import User
 from security import hash_password
 
+TEST_SECRET_KEY = "x" * 64
+
 
 @pytest.fixture()
 def app(tmp_path):
@@ -21,7 +23,7 @@ def app(tmp_path):
             "RATELIMIT_ENABLED": False,
             "SOCKETIO_MESSAGE_QUEUE": None,
             "UPLOAD_FOLDER": str(tmp_path / "uploads"),
-            "SECRET_KEY": "test-secret-key-with-at-least-32-characters",
+            "SECRET_KEY": TEST_SECRET_KEY,
         }
     )
     with application.app_context():

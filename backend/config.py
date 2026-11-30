@@ -69,7 +69,7 @@ class ProductionConfig(BaseConfig):
 class TestConfig(BaseConfig):
     ENVIRONMENT = "test"
     TESTING = True
-    SECRET_KEY = "test-secret-key-with-at-least-32-characters"
+    SECRET_KEY = "x" * 64
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
     SESSION_TYPE = "cachelib"

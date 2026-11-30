@@ -195,7 +195,10 @@ class DirectConversation(db.Model):
 
 class DirectMessage(db.Model):
     __tablename__ = "direct_messages"
-    __table_args__ = (db.Index("ix_direct_messages_conversation_id", "conversation_id", "id"),)
+    __table_args__ = (
+        db.Index("ix_direct_messages_conversation_id", "conversation_id", "id"),
+        db.Index("ix_direct_messages_sender_id", "sender_id"),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     conversation_id = db.Column(

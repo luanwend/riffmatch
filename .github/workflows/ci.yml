@@ -49,7 +49,7 @@ jobs:
       APP_ENV: development
       DATABASE_URL: mysql+pymysql://riffmatch:ci-password@127.0.0.1:3306/riffmatch?charset=utf8mb4
       REDIS_URL: redis://127.0.0.1:6379/0
-      SESSION_SECRET_KEY: ci-session-secret-with-at-least-32-characters
+      SESSION_SECRET_KEY: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
       ALLOWED_ORIGINS: http://localhost:5173
     steps:
       - uses: actions/checkout@v4

@@ -1,5 +1,5 @@
 from flask_migrate import downgrade, upgrade
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from app import create_app
 from extensions import db
@@ -7,10 +7,11 @@ from extensions import db
 
 def test_migration_upgrades_legacy_data_and_rolls_back(tmp_path):
     database = (tmp_path / "legacy.sqlite").as_posix()
+    test_secret_key = "x" * 64
     app = create_app(
         {
             "TESTING": True,
-            "SECRET_KEY": "migration-test-secret-at-least-32-characters",
+            "SECRET_KEY": test_secret_key,
             "SQLALCHEMY_DATABASE_URI": f"sqlite:///{database}",
             "SQLALCHEMY_ENGINE_OPTIONS": {},
             "SESSION_TYPE": "cachelib",
@@ -50,6 +51,12 @@ def test_migration_upgrades_legacy_data_and_rolls_back(tmp_path):
                 "VALUES (1, 1, 2, 'pending'), (1, 1, 2, 'declined')"
             )
         )
+        db.session.execute(
+            text(
+                "INSERT INTO direct_messages (id, sender_id, receiver_id, content, created_at) "
+                "VALUES (1, 1, 2, 'legacy message', CURRENT_TIMESTAMP)"
+            )
+        )
         db.session.commit()
 
         upgrade(directory="migrations")
@@ -57,6 +64,20 @@ def test_migration_upgrades_legacy_data_and_rolls_back(tmp_path):
         assert db.session.execute(text("SELECT COUNT(*) FROM friendships")).scalar() == 1
         assert db.session.execute(text("SELECT COUNT(*) FROM swipes")).scalar() == 0
         assert db.session.execute(text("SELECT COUNT(*) FROM band_invites")).scalar() == 1
+        migrated_message = db.session.execute(
+            text(
+                "SELECT sender_id, receiver_id, content, conversation_id "
+                "FROM direct_messages WHERE id = 1"
+            )
+        ).one()
+        assert migrated_message[:3] == (1, 2, "legacy message")
+        assert migrated_message.conversation_id is not None
+        assert db.session.execute(text("SELECT COUNT(*) FROM direct_conversations")).scalar() == 1
+        direct_message_indexes = {
+            index["name"] for index in inspect(db.engine).get_indexes("direct_messages")
+        }
+        assert "ix_direct_messages_sender_id" in direct_message_indexes
+        assert "ix_direct_messages_conversation_id" in direct_message_indexes
 
         downgrade(directory="migrations", revision="20261128_01")
         upgrade(directory="migrations")

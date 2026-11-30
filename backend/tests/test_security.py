@@ -82,10 +82,11 @@ def test_registration_rejects_password_shorter_than_twelve_characters(client):
 
 
 def test_login_rate_limit_is_enforced(tmp_path):
+    test_secret_key = "x" * 64
     application = create_app(
         {
             "TESTING": True,
-            "SECRET_KEY": "rate-limit-test-secret-at-least-32-characters",
+            "SECRET_KEY": test_secret_key,
             "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
             "SQLALCHEMY_ENGINE_OPTIONS": {},
             "SESSION_TYPE": "cachelib",
