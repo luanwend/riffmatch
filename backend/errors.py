@@ -2,6 +2,7 @@ import uuid
 
 from flask import g
 from sqlalchemy.exc import IntegrityError
+from werkzeug.exceptions import HTTPException
 
 
 class ApiError(Exception):
@@ -52,6 +53,11 @@ def register_error_handlers(app):
         return error(
             "Too many requests. Try again later.", 429, "rate_limited", str(exc.description)
         )
+
+    @app.errorhandler(HTTPException)
+    def handle_http_exception(exc):
+        code = (exc.name or "HTTP error").lower().replace(" ", "_")
+        return error(exc.description or exc.name, exc.code or 500, code)
 
     @app.errorhandler(Exception)
     def handle_unexpected(_exc):

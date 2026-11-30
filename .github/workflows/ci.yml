@@ -64,7 +64,7 @@ jobs:
       - run: flask --app app db upgrade
       - run: flask --app app db downgrade 20261128_01
       - run: flask --app app db upgrade
-      - run: pytest --cov=. --cov-report=term-missing
+      - run: python -m pytest --cov=. --cov-report=term-missing
       - run: pip-audit -r requirements-dev.txt
 
   frontend:

@@ -99,6 +99,8 @@ def test_login_rate_limit_is_enforced(tmp_path):
     with application.app_context():
         db.create_all()
         rate_client = application.test_client()
+        malformed_registration = rate_client.post("/api/auth/register", data={"data": "[]"})
+        assert malformed_registration.status_code == 400
         for _ in range(10):
             assert (
                 rate_client.post(

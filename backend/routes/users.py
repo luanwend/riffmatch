@@ -10,6 +10,7 @@ from helpers import (
     find_friendship,
     form_data,
     friend_ids,
+    json_data,
     validate_profile,
 )
 from models import Swipe, User, UserGenre
@@ -50,9 +51,9 @@ def discover():
     if genres:
         query = query.join(UserGenre).filter(UserGenre.name.in_(genres)).distinct()
 
-    cursor = decode_cursor(request.args.get("cursor"), 2)
+    cursor = decode_cursor(request.args.get("cursor"), 2, (datetime.fromisoformat, int))
     if cursor:
-        created_at, user_id = datetime.fromisoformat(cursor[0]), int(cursor[1])
+        created_at, user_id = cursor
         query = query.filter(
             or_(
                 User.created_at < created_at, and_(User.created_at == created_at, User.id < user_id)
@@ -123,7 +124,7 @@ def update_me():
 @login_required
 def update_range():
     user = current_user()
-    search_range = (request.get_json(silent=True) or {}).get("search_range")
+    search_range = json_data().get("search_range")
     if search_range not in SEARCH_RANGES:
         return error("Invalid search range.")
 

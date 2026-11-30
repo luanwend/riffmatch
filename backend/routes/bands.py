@@ -3,7 +3,7 @@ from flask import Blueprint, request
 from errors import error
 from events import dispatch_after_commit, queue_event
 from extensions import db, limiter
-from helpers import find_friendship, notify
+from helpers import find_friendship, json_data, notify
 from models import Band, BandInvite, BandMember, BandMessage
 from pagination import decode_cursor, encode_cursor, page_limit
 from security import current_user_id, login_required
@@ -38,13 +38,15 @@ def my_bands():
 @login_required
 def create_band():
     me_id = current_user_id()
-    data = request.get_json(silent=True) or {}
-    name = str(data.get("name", "")).strip()
-    description = str(data.get("description", "")).strip()
-    if not name or len(name) > 80:
+    data = json_data()
+    name = data.get("name")
+    description = data.get("description", "")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
         return error("The band name is required (max 80 characters).")
-    if len(description) > 300:
+    if not isinstance(description, str) or len(description.strip()) > 300:
         return error("The description can have at most 300 characters.")
+    name = name.strip()
+    description = description.strip()
 
     band = Band(name=name, description=description, owner_id=me_id)
     band.members.append(BandMember(user_id=me_id))
@@ -71,8 +73,8 @@ def invite(band_id):
     if not band:
         return error("Band not found.", 404)
 
-    user_id = (request.get_json(silent=True) or {}).get("user_id")
-    if not isinstance(user_id, int) or not find_friendship(me_id, user_id):
+    user_id = json_data().get("user_id")
+    if type(user_id) is not int or not find_friendship(me_id, user_id):
         return error("You can only invite your friends.")
     if find_member(band, user_id):
         return error("This musician is already in the band.")
@@ -184,9 +186,9 @@ def get_messages(band_id):
         return error("Band not found.", 404)
 
     query = BandMessage.query.filter_by(band_id=band_id)
-    cursor = decode_cursor(request.args.get("cursor"), 1)
+    cursor = decode_cursor(request.args.get("cursor"), 1, (int,))
     if cursor:
-        query = query.filter(BandMessage.id < int(cursor[0]))
+        query = query.filter(BandMessage.id < cursor[0])
     limit = page_limit(50, 100)
     messages = query.order_by(BandMessage.id.desc()).limit(limit + 1).all()
     has_more = len(messages) > limit
@@ -206,9 +208,10 @@ def send_message(band_id):
     if not band:
         return error("Band not found.", 404)
 
-    content = str((request.get_json(silent=True) or {}).get("content", "")).strip()
-    if not content or len(content) > 1000:
+    content = json_data().get("content")
+    if not isinstance(content, str) or not content.strip() or len(content.strip()) > 1000:
         return error("Messages must have between 1 and 1000 characters.")
+    content = content.strip()
 
     message = BandMessage(band_id=band_id, sender_id=me_id, content=content)
     db.session.add(message)

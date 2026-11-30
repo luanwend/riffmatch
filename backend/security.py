@@ -16,7 +16,13 @@ PASSWORD_METHOD = "scrypt:32768:8:1"
 
 def current_user_id():
     value = session.get("user_id")
-    return int(value) if value is not None else None
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        session.clear()
+        return None
 
 
 def current_user():
@@ -41,7 +47,9 @@ def login_required(view):
 
 def start_session(user_id):
     session.clear()
+    session["_rotate_session"] = secrets.token_hex(16)
     current_app.session_interface.regenerate(session)
+    session.clear()
     session["user_id"] = int(user_id)
     session["csrf_token"] = secrets.token_urlsafe(32)
     session.permanent = True
@@ -65,6 +73,8 @@ def initialize_request_security():
         return
     expected = session.get("csrf_token")
     if not expected:
+        if current_user_id():
+            raise ApiError("Invalid or missing CSRF token.", 403, "csrf_failed")
         return
     supplied = request.headers.get("X-CSRF-Token", "")
     if not supplied or not hmac.compare_digest(expected, supplied):
@@ -105,9 +115,12 @@ def normalized_identifier_key():
     from flask_limiter.util import get_remote_address
 
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        data = {}
     if request.form.get("data"):
         try:
-            data = json.loads(request.form["data"])
+            form_payload = json.loads(request.form["data"])
+            data = form_payload if isinstance(form_payload, dict) else {}
         except (TypeError, json.JSONDecodeError):
             data = {}
     identifier = str(data.get("email", "anonymous")).strip().lower()[:120]

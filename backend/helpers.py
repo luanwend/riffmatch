@@ -21,14 +21,26 @@ from options import BAND_TYPES, GENRE_LIST, SEARCH_RANGES
 
 def form_data():
     try:
-        return json.loads(request.form.get("data") or "{}")
-    except json.JSONDecodeError:
+        data = json.loads(request.form.get("data") or "{}")
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid form data.") from exc
+    if not isinstance(data, dict):
         raise ValueError("Invalid form data.")
+    return data
+
+
+def json_data():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
 
 
 def clean_list(values):
+    if values is None:
+        return []
+    if not isinstance(values, list):
+        raise ValueError("Profile list fields must be arrays.")
     items = []
-    for value in values or []:
+    for value in values:
         value = str(value).strip()[:100]
         if value and value not in items:
             items.append(value)
@@ -83,6 +95,11 @@ def validate_profile(data):
     return profile
 
 
+def _sync_named_collection(current_items, model, names):
+    existing = {item.name: item for item in current_items}
+    return [existing.get(name) or model(name=name) for name in names]
+
+
 def apply_profile(user, profile):
     for field in (
         "name",
@@ -95,10 +112,14 @@ def apply_profile(user, profile):
         "birth_date",
     ):
         setattr(user, field, profile[field])
-    user.instruments = [UserInstrument(name=name) for name in profile["instruments"]]
-    user.genres = [UserGenre(name=name) for name in profile["genres"]]
-    user.artists = [UserArtist(name=name) for name in profile["artists"]]
-    user.cover_bands = [UserCoverBand(name=name) for name in profile["cover_bands"]]
+    user.instruments = _sync_named_collection(
+        user.instruments, UserInstrument, profile["instruments"]
+    )
+    user.genres = _sync_named_collection(user.genres, UserGenre, profile["genres"])
+    user.artists = _sync_named_collection(user.artists, UserArtist, profile["artists"])
+    user.cover_bands = _sync_named_collection(
+        user.cover_bands, UserCoverBand, profile["cover_bands"]
+    )
 
 
 def find_friendship(user_id, other_id):
@@ -120,7 +141,9 @@ def friend_ids(user_id):
 
 
 def set_swipe(swiper_id, target_id, action, status=None):
-    swipe = Swipe.query.filter_by(swiper_id=swiper_id, target_id=target_id).first()
+    swipe = (
+        Swipe.query.filter_by(swiper_id=swiper_id, target_id=target_id).with_for_update().first()
+    )
     if not swipe:
         swipe = Swipe(swiper_id=swiper_id, target_id=target_id)
         db.session.add(swipe)

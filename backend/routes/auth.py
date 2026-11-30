@@ -3,7 +3,7 @@ from werkzeug.security import check_password_hash
 
 from errors import ApiError, error
 from extensions import db, limiter
-from helpers import apply_profile, form_data, validate_profile
+from helpers import apply_profile, form_data, json_data, validate_profile
 from models import User
 from security import (
     current_user,
@@ -25,6 +25,7 @@ def auth_response(user):
 
 
 @bp.post("/register")
+@limiter.limit("20 per hour")
 @limiter.limit("5 per hour", key_func=normalized_identifier_key)
 def register():
     photo = None
@@ -60,9 +61,10 @@ def register():
 
 
 @bp.post("/login")
+@limiter.limit("60 per minute")
 @limiter.limit("10 per minute", key_func=normalized_identifier_key)
 def login():
-    data = request.get_json(silent=True) or {}
+    data = json_data()
     email = str(data.get("email", "")).strip().lower()
     user = User.query.filter_by(email=email).first()
     if not user or not check_password_hash(user.password_hash, str(data.get("password", ""))):

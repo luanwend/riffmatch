@@ -4,7 +4,7 @@ from sqlalchemy.orm import selectinload
 from errors import error
 from events import dispatch_after_commit, queue_event
 from extensions import db, limiter
-from helpers import find_friendship, friend_ids, make_friends, notify, set_swipe
+from helpers import find_friendship, friend_ids, json_data, make_friends, notify, set_swipe
 from models import BandInvite, Notification, Swipe, User
 from pagination import decode_cursor, encode_cursor, page_limit
 from security import current_user_id, login_required
@@ -13,9 +13,22 @@ bp = Blueprint("matches", __name__, url_prefix="/api")
 
 
 def pending_like(sender_id, receiver_id):
-    return Swipe.query.filter_by(
-        swiper_id=sender_id, target_id=receiver_id, action="like", status="pending"
-    ).first()
+    return (
+        Swipe.query.filter_by(
+            swiper_id=sender_id, target_id=receiver_id, action="like", status="pending"
+        )
+        .with_for_update()
+        .first()
+    )
+
+
+def lock_user_pair(user_id, other_id):
+    ids = tuple(sorted((user_id, other_id)))
+    return set(
+        db.session.execute(
+            db.select(User.id).where(User.id.in_(ids)).order_by(User.id).with_for_update()
+        ).scalars()
+    )
 
 
 @bp.post("/swipes")
@@ -23,14 +36,20 @@ def pending_like(sender_id, receiver_id):
 @limiter.limit("120 per minute")
 def swipe():
     me_id = current_user_id()
-    data = request.get_json(silent=True) or {}
+    data = json_data()
     action = data.get("action")
-    target = db.session.get(User, data.get("target_id") or 0)
+    target_id = data.get("target_id")
 
     if action not in ("like", "pass"):
         return error("Invalid action.")
-    if not target or target.id == me_id:
+    if type(target_id) is not int:
+        return error("Invalid target user.")
+    if target_id == me_id:
         return error("User not found.", 404)
+    locked_user_ids = lock_user_pair(me_id, target_id)
+    if target_id not in locked_user_ids:
+        return error("User not found.", 404)
+    target = db.session.get(User, target_id)
     if find_friendship(me_id, target.id):
         return error("You are already friends.")
 
@@ -66,6 +85,7 @@ def swipe():
 @login_required
 def accept_like(user_id):
     me_id = current_user_id()
+    lock_user_pair(me_id, user_id)
     like = pending_like(user_id, me_id)
     if not like:
         return error("This like is no longer pending.", 404)
@@ -83,6 +103,7 @@ def accept_like(user_id):
 @login_required
 def decline_like(user_id):
     me_id = current_user_id()
+    lock_user_pair(me_id, user_id)
     like = pending_like(user_id, me_id)
     if not like:
         return error("This like is no longer pending.", 404)
@@ -105,6 +126,7 @@ def friends():
 @login_required
 def unfriend(user_id):
     me_id = current_user_id()
+    lock_user_pair(me_id, user_id)
     friendship = find_friendship(me_id, user_id)
     if not friendship:
         return error("You are not friends.", 404)
@@ -125,9 +147,9 @@ def notifications():
     query = Notification.query.options(
         selectinload(Notification.actor), selectinload(Notification.band)
     ).filter_by(user_id=me_id)
-    cursor = decode_cursor(request.args.get("cursor"), 1)
+    cursor = decode_cursor(request.args.get("cursor"), 1, (int,))
     if cursor:
-        query = query.filter(Notification.id < int(cursor[0]))
+        query = query.filter(Notification.id < cursor[0])
     limit = page_limit(30, 100)
     items = query.order_by(Notification.id.desc()).limit(limit + 1).all()
     has_more = len(items) > limit

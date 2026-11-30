@@ -86,12 +86,22 @@ CONFIGS = {
 
 
 def selected_config():
-    return CONFIGS.get(os.getenv("APP_ENV", "development").lower(), DevelopmentConfig)
+    environment = os.getenv("APP_ENV", "development").lower()
+    try:
+        return CONFIGS[environment]
+    except KeyError as exc:
+        raise RuntimeError(f"Unknown APP_ENV: {environment}.") from exc
 
 
 def validate_config(app):
     if len(str(app.config.get("SECRET_KEY") or "")) < 32:
         raise RuntimeError("SESSION_SECRET_KEY must contain at least 32 characters.")
+    if app.config["SESSION_TYPE"] not in {"redis", "cachelib"}:
+        raise RuntimeError("SESSION_TYPE must be 'redis' or 'cachelib'.")
+    if app.config["STORAGE_BACKEND"] not in {"local", "s3"}:
+        raise RuntimeError("STORAGE_BACKEND must be 'local' or 's3'.")
+    if app.config["TRUST_PROXY_HOPS"] < 0:
+        raise RuntimeError("TRUST_PROXY_HOPS cannot be negative.")
     if app.config["ENVIRONMENT"] == "production":
         required = {
             "DATABASE_URL": os.getenv("DATABASE_URL"),
